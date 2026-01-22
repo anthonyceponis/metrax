@@ -14,6 +14,7 @@
 
 from metrax import audio_metrics
 from metrax import base
+from metrax import bootstrap
 from metrax import classification_metrics
 from metrax import image_metrics
 from metrax import nlp_metrics
@@ -26,6 +27,7 @@ Accuracy = classification_metrics.Accuracy
 Average = base.Average
 AveragePrecisionAtK = ranking_metrics.AveragePrecisionAtK
 BLEU = nlp_metrics.BLEU
+bootstrap_factory = bootstrap.bootstrap_factory
 DCGAtK = ranking_metrics.DCGAtK
 Dice = image_metrics.Dice
 FBetaScore = classification_metrics.FBetaScore
@@ -57,6 +59,7 @@ __all__ = [
     "Average",
     "AveragePrecisionAtK",
     "BLEU",
+    "bootstrap_factory",
     "DCGAtK",
     "Dice",
     "FBetaScore",

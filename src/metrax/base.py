@@ -58,3 +58,4 @@ class Average(clu_metrics.Average):
 
   def compute(self) -> jax.Array:
     return divide_no_nan(self.total, self.count)
+
