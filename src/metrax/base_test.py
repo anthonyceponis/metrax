@@ -15,7 +15,8 @@
 """Tests for metrax base utilities."""
 
 import os
-os.environ['KERAS_BACKEND'] = 'jax'
+
+os.environ["KERAS_BACKEND"] = "jax"
 
 from absl.testing import absltest
 from absl.testing import parameterized
@@ -41,96 +42,130 @@ SAMPLE_WEIGHTS = np.tile(
 
 class BaseTest(parameterized.TestCase):
 
-  @parameterized.named_parameters(
-      (
-          'basic_division',
-          np.array([10.0, 20.0, 30.0]),
-          np.array([2.0, 4.0, 5.0]),
-          np.array([5.0, 5.0, 6.0]),
-      ),
-      (
-          'division_by_zero',
-          np.array([10.0, 20.0, 30.0]),
-          np.array([2.0, 0.0, 5.0]),
-          np.array([5.0, 0.0, 6.0]),
-      ),
-      (
-          'all_zeros_denominator',
-          np.array([10.0, 20.0, 30.0]),
-          np.array([0.0, 0.0, 0.0]),
-          np.array([0.0, 0.0, 0.0]),
-      ),
-      (
-          'all_zeros_numerator',
-          np.array([0.0, 0.0, 0.0]),
-          np.array([2.0, 4.0, 5.0]),
-          np.array([0.0, 0.0, 0.0]),
-      ),
-      (
-          'mixed_zeros',
-          np.array([10.0, 0.0, 30.0, 0.0]),
-          np.array([2.0, 0.0, 5.0, 4.0]),
-          np.array([5.0, 0.0, 6.0, 0.0]),
-      ),
-      ('scalar_inputs', np.array(10.0), np.array(2.0), np.array(5.0)),
-      (
-          'scalar_denominator_zero',
-          np.array(10.0),
-          np.array(0.0),
-          np.array(0.0),
-      ),
-      (
-          'negative_values',
-          np.array([-10.0, 20.0, -30.0]),
-          np.array([2.0, -4.0, 5.0]),
-          np.array([-5.0, -5.0, -6.0]),
-      ),
-      (
-          'negative_and_zero_values',
-          np.array([-10.0, 20.0, -30.0, 10.0]),
-          np.array([2.0, -4.0, 0.0, 0.0]),
-          np.array([-5.0, -5.0, 0.0, 0.0]),
-      ),
-  )
-  def test_divide_no_nan(self, x, y, expected):
-    """Test that `divide_no_nan` functioncomputes correct values."""
-    result = base.divide_no_nan(x, y)
-    self.assertTrue(np.array_equal(result, expected))
-
-  @parameterized.named_parameters(
-      ('basic_f16', OUTPUT_F16, None),
-      ('basic_f32', OUTPUT_F32, None),
-      ('basic_bf16', OUTPUT_BF16, None),
-      ('batch_size_one', OUTPUT_BS1, None),
-      ('weighted_f16', OUTPUT_F16, SAMPLE_WEIGHTS),
-      ('weighted_f32', OUTPUT_F32, SAMPLE_WEIGHTS),
-      ('weighted_bf16', OUTPUT_BF16, SAMPLE_WEIGHTS),
-  )
-  def test_average(self, values, sample_weights):
-    """Test that `Average` metric computes correct values."""
-    if sample_weights is None:
-      sample_weights = jnp.ones_like(values)
-    sample_weights = jnp.array(sample_weights, dtype=values.dtype)
-    metric = metrax.Average.from_model_output(
-        values=values,
-        sample_weights=sample_weights,
+    @parameterized.named_parameters(
+        (
+            "basic_division",
+            np.array([10.0, 20.0, 30.0]),
+            np.array([2.0, 4.0, 5.0]),
+            np.array([5.0, 5.0, 6.0]),
+        ),
+        (
+            "division_by_zero",
+            np.array([10.0, 20.0, 30.0]),
+            np.array([2.0, 0.0, 5.0]),
+            np.array([5.0, 0.0, 6.0]),
+        ),
+        (
+            "all_zeros_denominator",
+            np.array([10.0, 20.0, 30.0]),
+            np.array([0.0, 0.0, 0.0]),
+            np.array([0.0, 0.0, 0.0]),
+        ),
+        (
+            "all_zeros_numerator",
+            np.array([0.0, 0.0, 0.0]),
+            np.array([2.0, 4.0, 5.0]),
+            np.array([0.0, 0.0, 0.0]),
+        ),
+        (
+            "mixed_zeros",
+            np.array([10.0, 0.0, 30.0, 0.0]),
+            np.array([2.0, 0.0, 5.0, 4.0]),
+            np.array([5.0, 0.0, 6.0, 0.0]),
+        ),
+        ("scalar_inputs", np.array(10.0), np.array(2.0), np.array(5.0)),
+        (
+            "scalar_denominator_zero",
+            np.array(10.0),
+            np.array(0.0),
+            np.array(0.0),
+        ),
+        (
+            "negative_values",
+            np.array([-10.0, 20.0, -30.0]),
+            np.array([2.0, -4.0, 5.0]),
+            np.array([-5.0, -5.0, -6.0]),
+        ),
+        (
+            "negative_and_zero_values",
+            np.array([-10.0, 20.0, -30.0, 10.0]),
+            np.array([2.0, -4.0, 0.0, 0.0]),
+            np.array([-5.0, -5.0, 0.0, 0.0]),
+        ),
     )
+    def test_divide_no_nan(self, x, y, expected):
+        """Test that `divide_no_nan` function computes correct values."""
+        result = base.divide_no_nan(x, y)
+        self.assertTrue(np.array_equal(result, expected))
 
-    keras_mean = keras.metrics.Mean(dtype=values.dtype)
-    keras_mean.update_state(values, sample_weights)
-    keras_metrics = keras_mean.result()
-    keras_metrics = jnp.array(keras_metrics, dtype=values.dtype)
-
-    # Use lower tolerance for lower precision dtypes.
-    rtol = 1e-2 if values.dtype in (jnp.float16, jnp.bfloat16) else 1e-05
-    atol = 1e-2 if values.dtype in (jnp.float16, jnp.bfloat16) else 1e-05
-    np.testing.assert_allclose(
-        metric.compute(),
-        keras_metrics,
-        rtol=rtol,
-        atol=atol,
+    @parameterized.named_parameters(
+        ("basic_f16", OUTPUT_F16, None),
+        ("basic_f32", OUTPUT_F32, None),
+        ("basic_bf16", OUTPUT_BF16, None),
+        ("batch_size_one", OUTPUT_BS1, None),
+        ("weighted_f16", OUTPUT_F16, SAMPLE_WEIGHTS),
+        ("weighted_f32", OUTPUT_F32, SAMPLE_WEIGHTS),
+        ("weighted_bf16", OUTPUT_BF16, SAMPLE_WEIGHTS),
     )
+    def test_average(self, values, sample_weights):
+        """Test that `Average` metric computes correct values."""
+        if sample_weights is None:
+            sample_weights = jnp.ones_like(values)
+        sample_weights = jnp.array(sample_weights, dtype=values.dtype)
+        metric = metrax.Average.from_model_output(
+            values=values,
+            sample_weights=sample_weights,
+        )
+
+        keras_mean = keras.metrics.Mean(dtype=values.dtype)
+        keras_mean.update_state(values, sample_weights)
+        keras_metrics = keras_mean.result()
+        keras_metrics = jnp.array(keras_metrics, dtype=values.dtype)
+
+        # Use lower tolerance for lower precision dtypes.
+        rtol = 1e-2 if values.dtype in (jnp.float16, jnp.bfloat16) else 1e-05
+        atol = 1e-2 if values.dtype in (jnp.float16, jnp.bfloat16) else 1e-05
+        np.testing.assert_allclose(
+            metric.compute(),
+            keras_metrics,
+            rtol=rtol,
+            atol=atol,
+        )
+
+    @parameterized.named_parameters(
+        ("basic_f16", OUTPUT_F16, None),
+        ("basic_f32", OUTPUT_F32, None),
+        ("basic_bf16", OUTPUT_BF16, None),
+        ("batch_size_one", OUTPUT_BS1, None),
+        ("weighted_f16", OUTPUT_F16, SAMPLE_WEIGHTS),
+        ("weighted_f32", OUTPUT_F32, SAMPLE_WEIGHTS),
+        ("weighted_bf16", OUTPUT_BF16, SAMPLE_WEIGHTS),
+    )
+    def test_average_se(self, values, sample_weights):
+        """Test that `Average` standard error calculation is correct."""
+        if sample_weights is None:
+            sample_weights = jnp.ones_like(values)
+        sample_weights = jnp.array(sample_weights, dtype=values.dtype)
+        metric = metrax.Average.from_model_output(
+            values=values,
+            sample_weights=sample_weights,
+        )
+
+        keras_mean = keras.metrics.Mean(dtype=values.dtype)
+        keras_mean.update_state(values, sample_weights)
+        keras_metrics = keras_mean.result()
+        keras_metrics = jnp.array(keras_metrics, dtype=values.dtype)
+
+        # Use lower tolerance for lower precision dtypes.
+        rtol = 1e-2 if values.dtype in (jnp.float16, jnp.bfloat16) else 1e-05
+        atol = 1e-2 if values.dtype in (jnp.float16, jnp.bfloat16) else 1e-05
+        np.testing.assert_allclose(
+            metric.compute(),
+            keras_metrics,
+            rtol=rtol,
+            atol=atol,
+        )
 
 
-if __name__ == '__main__':
-  absltest.main()
+if __name__ == "__main__":
+    absltest.main()
