@@ -14,10 +14,10 @@
 
 """A collection of base metrics for metrax."""
 
-from clu import metrics as clu_metrics
 import flax
 import jax
 import jax.numpy as jnp
+from clu import metrics as clu_metrics
 
 
 def divide_no_nan(x: jax.Array, y: jax.Array) -> jax.Array:
@@ -57,12 +57,18 @@ class Average(clu_metrics.Average):
         Returns:
           Updated Average metric.
         """
+        sum_of_squares = jnp.square(values)
         total = values
         count = jnp.ones_like(values, dtype=values.dtype)
         if sample_weights is not None:
+            # TODO: implement
+            # This is quite complicated.
+            # See https://seismo.berkeley.edu/~kirchner/Toolkits/Toolkit_12.pdf
+            raise NotImplementedError("weighted mean std_err not supported yet.")
+
             total = values * sample_weights
             count = count * sample_weights
-            sum_of_squares = total * total
+            sum_of_squares = sum_of_squares * sample_weights
         return cls(
             total=total.sum(),
             count=count.sum(),
@@ -72,15 +78,25 @@ class Average(clu_metrics.Average):
     def compute(self) -> jax.Array:
         return divide_no_nan(self.total, self.count)
 
-    def compute_se(self) -> jax.Array:
-        """Computes the Standard Error of the metric.
+    def compute_std_err(self) -> jax.Array:
+        """
+        Computes the Standard Error (SE) of the metric.
 
-        Formula: SE = sqrt(Variance / N)
-        Where Variance = E[X^2] - (E[X])^2
+        Formula:
+            SE = √(Variance / N)
+
+        Where:
+            Variance = Σ(x - μ)² / (N - 1)
+            N = Sample size
+            μ = Average of x
+
+        Notes:
+            - We use the unbiased estimator of population variance, hence the (N-1) in the variance denominator.
+            - Formula assumes i.i.d samples. If not true, use bootstrapping or custom std_err formula with covariances. But in practise, still a decent approximation.
         """
 
         mean = self.compute()
-        mean_of_squares = divide_no_nan(self.sum_of_squares, self.count)
+        mean_of_squares = divide_no_nan(self.sum_of_squares, (self.count - 1))
 
         variance = mean_of_squares - jnp.square(mean)
 

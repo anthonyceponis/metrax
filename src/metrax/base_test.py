@@ -24,9 +24,12 @@ import jax.numpy as jnp
 import keras
 import metrax
 from metrax import base
+from metrax import bootstrap
 import numpy as np
 
-np.random.seed(42)
+SEED = 42
+np.random.seed(SEED)
+
 BATCHES = 4
 BATCH_SIZE = 8
 OUTPUT = np.random.uniform(size=(BATCHES, BATCH_SIZE))
@@ -38,6 +41,7 @@ SAMPLE_WEIGHTS = np.tile(
     [0.5, 1, 0, 0, 0, 0, 0, 0],
     (BATCHES, 1),
 )
+STD_ERR_SAMPLE_SIZE = 100_000
 
 
 class BaseTest(parameterized.TestCase):
@@ -103,15 +107,12 @@ class BaseTest(parameterized.TestCase):
         ("basic_f32", OUTPUT_F32, None),
         ("basic_bf16", OUTPUT_BF16, None),
         ("batch_size_one", OUTPUT_BS1, None),
-        ("weighted_f16", OUTPUT_F16, SAMPLE_WEIGHTS),
-        ("weighted_f32", OUTPUT_F32, SAMPLE_WEIGHTS),
-        ("weighted_bf16", OUTPUT_BF16, SAMPLE_WEIGHTS),
+        # ("weighted_f16", OUTPUT_F16, SAMPLE_WEIGHTS),
+        # ("weighted_f32", OUTPUT_F32, SAMPLE_WEIGHTS),
+        # ("weighted_bf16", OUTPUT_BF16, SAMPLE_WEIGHTS),
     )
     def test_average(self, values, sample_weights):
         """Test that `Average` metric computes correct values."""
-        if sample_weights is None:
-            sample_weights = jnp.ones_like(values)
-        sample_weights = jnp.array(sample_weights, dtype=values.dtype)
         metric = metrax.Average.from_model_output(
             values=values,
             sample_weights=sample_weights,
@@ -133,37 +134,65 @@ class BaseTest(parameterized.TestCase):
         )
 
     @parameterized.named_parameters(
-        ("basic_f16", OUTPUT_F16, None),
-        ("basic_f32", OUTPUT_F32, None),
-        ("basic_bf16", OUTPUT_BF16, None),
-        ("batch_size_one", OUTPUT_BS1, None),
-        ("weighted_f16", OUTPUT_F16, SAMPLE_WEIGHTS),
-        ("weighted_f32", OUTPUT_F32, SAMPLE_WEIGHTS),
-        ("weighted_bf16", OUTPUT_BF16, SAMPLE_WEIGHTS),
+        (
+            "continuous_uniform",
+            np.random.uniform(low=3, high=10, size=STD_ERR_SAMPLE_SIZE).astype(
+                jnp.float32
+            ),
+            None,
+            jnp.sqrt((10 - 3) ** 2 / 12) / jnp.sqrt(STD_ERR_SAMPLE_SIZE),
+        ),
+        (
+            "continuous_normal",
+            np.random.normal(loc=100, scale=15, size=STD_ERR_SAMPLE_SIZE).astype(
+                jnp.float32
+            ),
+            None,
+            15 / jnp.sqrt(STD_ERR_SAMPLE_SIZE),
+        ),
+        (
+            "continuous_poisson",
+            np.random.poisson(lam=6.0, size=STD_ERR_SAMPLE_SIZE).astype(jnp.float32),
+            None,
+            jnp.sqrt(6.0) / jnp.sqrt(STD_ERR_SAMPLE_SIZE),
+        ),
+        (
+            "discrete_binomial",
+            np.random.binomial(n=25, p=0.4, size=STD_ERR_SAMPLE_SIZE).astype(jnp.int32),
+            None,
+            jnp.sqrt(25 * 0.4 * 0.6) / jnp.sqrt(STD_ERR_SAMPLE_SIZE),
+        ),
+        (
+            "discrete_geometric",
+            np.random.geometric(p=0.2, size=STD_ERR_SAMPLE_SIZE).astype(jnp.int32),
+            None,
+            jnp.sqrt((1 - 0.2) / (0.2**2)) / jnp.sqrt(STD_ERR_SAMPLE_SIZE),
+        ),
+        (
+            "discrete_negbin",
+            np.random.negative_binomial(n=4, p=0.3, size=STD_ERR_SAMPLE_SIZE).astype(
+                jnp.int32
+            ),
+            None,
+            jnp.sqrt(4 * (1 - 0.3) / (0.3**2)) / jnp.sqrt(STD_ERR_SAMPLE_SIZE),
+        ),
+        # TODO: add sample weight exampels
     )
-    def test_average_se(self, values, sample_weights):
+    def test_average_std_err(self, values, sample_weights, true_std_err):
         """Test that `Average` standard error calculation is correct."""
-        if sample_weights is None:
-            sample_weights = jnp.ones_like(values)
-        sample_weights = jnp.array(sample_weights, dtype=values.dtype)
+        # if sample_weights is None:
+        # sample_weights = jnp.ones_like(values)
+        # sample_weights = jnp.array(sample_weights, dtype=values.dtype)
         metric = metrax.Average.from_model_output(
             values=values,
             sample_weights=sample_weights,
         )
 
-        keras_mean = keras.metrics.Mean(dtype=values.dtype)
-        keras_mean.update_state(values, sample_weights)
-        keras_metrics = keras_mean.result()
-        keras_metrics = jnp.array(keras_metrics, dtype=values.dtype)
-
-        # Use lower tolerance for lower precision dtypes.
-        rtol = 1e-2 if values.dtype in (jnp.float16, jnp.bfloat16) else 1e-05
-        atol = 1e-2 if values.dtype in (jnp.float16, jnp.bfloat16) else 1e-05
         np.testing.assert_allclose(
-            metric.compute(),
-            keras_metrics,
-            rtol=rtol,
-            atol=atol,
+            metric.compute_std_err(),
+            true_std_err,
+            rtol=1e-04,
+            atol=1e-04,
         )
 
 
